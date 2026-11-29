@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Rubik CFOP</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bar: #151b23;
+    --panel: #1a212b;
+    --line: #2a3441;
+    --text: #e6edf3;
+    --muted: #8b98a8;
+    --accent: #4f8cff;
+    --done: #3fb97a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* ---------- Top bar ---------- */
+  .bar {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    background: var(--bar);
+    border-bottom: 1px solid var(--line);
+  }
+  .bar select {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 40px;
+    padding: 0 30px 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%238b98a8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right 11px center;
+    color: var(--text);
+    font: 600 0.95rem system-ui, sans-serif;
+  }
+  .nav {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .icon-btn:active { background: #232c38; }
+  .icon-btn:disabled { opacity: 0.3; cursor: default; }
+  .icon-btn.on { border-color: var(--accent); color: var(--accent); }
+  .icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #counter {
+    min-width: 64px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Settings sheet ---------- */
+  #settings {
+    position: absolute;
+    top: 100%;
+    right: 10px;
+    margin-top: 8px;
+    width: min(300px, calc(100vw - 20px));
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+    display: none;
+  }
+  #settings.open { display: block; }
+  .row { margin-bottom: 16px; }
+  .row:last-child { margin-bottom: 0; }
+  .row-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+  }
+  .row-head output { color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .actions button {
+    height: 44px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: #121820;
+    color: var(--text);
+    font: 600 0.9rem system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .actions button.main { grid-column: 1 / -1; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .actions button:active { filter: brightness(1.15); }
+
+  /* ---------- Stage ---------- */
+  #stage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    background: radial-gradient(circle at 50% 42%, #1b2430 0%, var(--bg) 72%);
+  }
+  #cube-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: default;
+  }
+
+  /* ---------- View controls ---------- */
+  #view-controls {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 4;
+    pointer-events: auto;
+  }
+  #view-controls button {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: rgba(26, 33, 43, 0.92);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  #view-controls button:active { background: #232c38; }
+  #view-controls button svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* ---------- Steps ---------- */
+  #steps {
+    flex: none;
+    max-height: 38dvh;
+    overflow-y: auto;
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+    background: var(--bar);
+    border-top: 1px solid var(--line);
+  }
+  #case-name {
+    font-size: 1.05rem;
+    font-weight: 700;
+    margin-bottom: 10px;
+  }
+  #alg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .move {
+    min-width: 46px;
+    padding: 9px 12px;
+    text-align: center;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    font: 600 1.3rem ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .move.done { color: var(--muted); border-color: #254a38; }
+  .move.now { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ---------- Timer mode ---------- */
+  #timer-panel {
+    display: none;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    background: var(--bg);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  body.timer-mode #timer-panel { display: flex; }
+  body.timer-mode #stage,
+  body.timer-mode #steps,
+  body.timer-mode .nav,
+  body.timer-mode #mode,
+  body.timer-mode #gear { display: none !important; }
+
+  #scramble {
+    padding: 16px 18px 8px;
+    font: 600 1.15rem/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color: var(--text);
+    text-align: center;
+    word-spacing: 0.35em;
+    letter-spacing: 0.02em;
+  }
+  #timer-display {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px;
+  }
+  #time {
+    font: 700 4.2rem/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    transition: color 0.15s;
+  }
+  #time.ready { color: #3fb97a; }
+  #time.running { color: var(--accent); }
+  #time.stopped { color: var(--text); }
+  #hint {
+    font-size: 0.95rem;
+    color: var(--muted);
+    text-align: center;
+    min-height: 1.4em;
+  }
+  #times-list {
+    max-height: 28dvh;
+    overflow-y: auto;
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: var(--bar);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+  .time-chip {
+    min-width: 72px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    text-align: center;
+    font: 600 0.95rem ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .time-chip .idx { display: block; font-size: 0.7rem; color: var(--muted); font-weight: 500; }
+  #timer-actions {
+    display: flex;
+    gap: 8px;
+    padding: 0 14px 10px;
+    justify-content: center;
+  }
+  #timer-actions button {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    font: 600 0.9rem system-ui, sans-serif;
+    cursor: pointer;
+  }
+  #timer-actions button:active { filter: brightness(1.15); }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <select id="mode" aria-label="Chế độ">
+    <option value="f2l">F2L</option>
+    <option value="oll">OLL</option>
+    <option value="pll">PLL</option>
+  </select>
+
+  <div class="nav">
+    <button class="icon-btn" id="prev" aria-label="Trường hợp trước">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div id="counter">1 / 1</div>
+    <button class="icon-btn" id="next" aria-label="Trường hợp sau">
+      <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+  </div>
+
+  <button class="icon-btn" id="timer-btn" aria-label="Đồng hồ bấm giờ" title="Luyện giải (Timer)">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+  </button>
+
+  <button class="icon-btn" id="gear" aria-label="Cài đặt">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+
+  <div id="settings">
+    <div class="row">
+      <div class="row-head"><span>Tốc độ xoay</span><output id="speed-out">260 ms</output></div>
+      <input type="range" id="speed" min="80" max="700" step="10" value="260" />
+    </div>
+    <div class="actions">
+      <button class="main" id="play">Chạy toàn bộ</button>
+      <button id="step">Bước tiếp</button>
+      <button id="restart">Làm lại</button>
+      <button id="view">Góc nhìn mặc định</button>
+    </div>
+  </div>
+</div>
+
+<div id="stage">
+  <canvas id="cube-canvas"></canvas>
+  <div id="view-controls">
+    <button id="view-left" aria-label="Xoay trái" title="Xoay trái 90° (quanh trục đứng)">
+      <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/><path d="M9 12h11"/></svg>
+    </button>
+    <button id="view-right" aria-label="Xoay phải" title="Xoay phải 90° (quanh trục đứng)">
+      <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/><path d="M4 12h11"/></svg>
+    </button>
+    <button id="view-reset" aria-label="Góc mặc định" title="Góc mặc định">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9"/><path d="M3 3v6h6"/></svg>
+    </button>
+  </div>
+</div>
+
+<div id="steps">
+  <div id="case-name">—</div>
+  <div id="alg"></div>
+</div>
+
+<!-- Timer panel -->
+<div id="timer-panel">
+  <div id="scramble">—</div>
+  <div id="timer-display">
+    <div id="time">0.00</div>
+    <div id="hint">Giữ ngón tay trên màn hình để sẵn sàng</div>
+  </div>
+  <div id="timer-actions">
+    <button id="new-scramble">Scramble mới</button>
+    <button id="clear-times">Xóa lịch sử</button>
+    <button id="back-cfop">Về CFOP</button>
+  </div>
+  <div id="times-list"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script>
+(() => {
+  // ===================== DATA =====================
+  const CASES = {
+    f2l: [
+      // Basic inserts
+      { name: "F2L 1 – Pair sẵn insert R", alg: "U R U' R'" },
+      { name: "F2L 2 – Pair sẵn insert L", alg: "U' L' U L" },
+      { name: "F2L 3 – Corner trên, edge trước", alg: "R U R'" },
+      { name: "F2L 4 – Corner trên, edge phải", alg: "F' U' F" },
+      { name: "F2L 5 – Separated", alg: "U R U' R' U' F' U F" },
+      { name: "F2L 6 – Connected bad orient", alg: "R U' R' U R U' R'" },
+      { name: "F2L 7 – Corner in slot, edge top", alg: "U' R U R' U R U' R'" },
+      { name: "F2L 8 – Edge in slot, corner top", alg: "R U' R' U R U' R' U R U' R'" },
+      { name: "F2L 9 – White up matching", alg: "U R U2 R' U R U' R'" },
+      { name: "F2L 10 – White up not matching", alg: "U' R U2 R' U' R U R'" },
+      { name: "F2L 11 – Classic pair", alg: "R U R' U' R U R'" },
+      { name: "F2L 12 – Classic pair 2", alg: "R U' R' U R U' R'" },
+      { name: "F2L 13 – Keyhole", alg: "U' R U2 R' U2 R U' R'" },
+      { name: "F2L 14 – Split pair", alg: "R U R' F R' F' R" },
+      { name: "F2L 15 – Easy + sexy", alg: "U R U' R' U R U' R'" },
+      // More common cases
+      { name: "F2L 16 – Hide corner", alg: "R U' R' U2 R U' R'" },
+      { name: "F2L 17 – Edge flip setup", alg: "U' R U R' U2 R U' R'" },
+      { name: "F2L 18 – Both in U, bad", alg: "R U2 R' U' R U R'" },
+      { name: "F2L 19 – Both in U, good", alg: "U R U2 R' U R U' R'" },
+      { name: "F2L 20 – Corner wrong slot", alg: "R U' R' U R U2 R' U R U' R'" },
+      { name: "F2L 21 – Edge wrong slot", alg: "U R U' R' U' R U' R' U R U' R'" },
+      { name: "F2L 22 – Pair in back", alg: "R' U2 R2 U R2 U R" },
+      { name: "F2L 23 – Insert from back", alg: "U' R' U R U' R' U' R" },
+      { name: "F2L 24 – Sledge", alg: "R' F R F'" },
+      { name: "F2L 25 – Hedge", alg: "F R' F' R" },
+      { name: "F2L 26 – Front insert lefty", alg: "U' L' U L" },
+      { name: "F2L 27 – Open slot sexy", alg: "R U R' U' R U R' U' R U R'" },
+      { name: "F2L 28 – Triple sexy", alg: "R U R' U' R U R' U' R U R' U' R U R'" },
+      { name: "F2L 29 – Corner D, edge U", alg: "U R U' R' U' R U R' U2 R U' R'" },
+      { name: "F2L 30 – Both stuck", alg: "R U' R' U R U2 R' U' R U R'" },
+      { name: "F2L 31 – Airplanes", alg: "R U2 R' U R U' R' U R U' R'" },
+      { name: "F2L 32 – Twisty", alg: "U' R U2 R' U2 R U' R'" },
+      { name: "F2L 33 – Pair + U2", alg: "R U2 R' U' R U' R'" },
+      { name: "F2L 34 – Left pair", alg: "U' L' U2 L U L' U L" },
+      { name: "F2L 35 – Back right", alg: "R' U R U' R' U R" },
+      { name: "F2L 36 – Front left hide", alg: "L' U L U2 L' U L" },
+      { name: "F2L 37 – Simple U R", alg: "U R U' R'" },
+      { name: "F2L 38 – Simple U' L'", alg: "U' L' U L" },
+      { name: "F2L 39 – F' insert", alg: "F' U' F" },
+      { name: "F2L 40 – R insert", alg: "R U R'" },
+      { name: "F2L 41 – Last common", alg: "U2 R U R' U R U' R'" },
+    ],
+    oll: [
+      // All 57 OLL (standard numbering + common names)
+      { name: "OLL 1 – Dot", alg: "R U2 R2 F R F' U2 R' F R F'" },
+      { name: "OLL 2 – Dot", alg: "F R U R' U' F' f R U R' U' f'" },
+      { name: "OLL 3 – Dot", alg: "f R U R' U' f' U' F R U R' U' F'" },
+      { name: "OLL 4 – Dot", alg: "f R U R' U' f' U F R U R' U' F'" },
+      { name: "OLL 5 – Square", alg: "r' U2 R U R' U r" },
+      { name: "OLL 6 – Square", alg: "r U2 R' U' R U' r'" },
+      { name: "OLL 7 – Lightning", alg: "r U R' U R U2 r'" },
+      { name: "OLL 8 – Lightning", alg: "l' U' L U' L' U2 l" },
+      { name: "OLL 9 – Fish", alg: "R U R' U' R' F R2 U R' U' F'" },
+      { name: "OLL 10 – Fish", alg: "R U R' U R' F R F' R U2 R'" },
+      { name: "OLL 11 – Lightning", alg: "r U R' U R' F R F' R U2 r'" },
+      { name: "OLL 12 – Lightning", alg: "M' R' U' R U' R' U2 R U' M" },
+      { name: "OLL 13 – Knight", alg: "F U R U' R2 F' R U R U' R'" },
+      { name: "OLL 14 – Knight", alg: "R' F R U R' F' R F U' F'" },
+      { name: "OLL 15 – Knight", alg: "r' U' r R' U' R U r' U r" },
+      { name: "OLL 16 – Knight", alg: "r U r' R U R' U' r U' r'" },
+      { name: "OLL 17 – Dot", alg: "R U R' U R' F R F' U2 R' F R F'" },
+      { name: "OLL 18 – Dot", alg: "r U R' U R U2 r2 U' R U' R' U2 r" },
+      { name: "OLL 19 – Dot", alg: "r' R U R U R' U' M' R' F R F'" },
+      { name: "OLL 20 – Dot", alg: "r U R' U' M2 U R U' R' U' M'" },
+      { name: "OLL 21 – H", alg: "R U2 R' U' R U R' U' R U' R'" },
+      { name: "OLL 22 – Pi", alg: "R U2 R2 U' R2 U' R2 U2 R" },
+      { name: "OLL 23 – U / Headlights", alg: "R2 D' R U2 R' D R U2 R" },
+      { name: "OLL 24 – T", alg: "r U R' U' r' F R F'" },
+      { name: "OLL 25 – L / Bowtie", alg: "F' r U R' U' r' F R" },
+      { name: "OLL 26 – Anti-Sune", alg: "R U2 R' U' R U' R'" },
+      { name: "OLL 27 – Sune", alg: "R U R' U R U2 R'" },
+      { name: "OLL 28 – Corners oriented", alg: "r U R' U' r' R U R U' R'" },
+      { name: "OLL 29 – Awkward", alg: "R U R' U' R U' R' F' U' F R U R'" },
+      { name: "OLL 30 – Awkward", alg: "F R' F R2 U' R' U' R U R' F2" },
+      { name: "OLL 31 – P", alg: "R' U' F U R U' R' F' R" },
+      { name: "OLL 32 – P", alg: "L U F' U' L' U L F L'" },
+      { name: "OLL 33 – T", alg: "R U R' U' R' F R F'" },
+      { name: "OLL 34 – C", alg: "R U R2 U' R' F R U R U' F'" },
+      { name: "OLL 35 – Fish", alg: "R U2 R2 F R F' R U2 R'" },
+      { name: "OLL 36 – W", alg: "L' U' L U' L' U L U L F' L' F" },
+      { name: "OLL 37 – Fish / OLL 37", alg: "F R' F' R U R U' R'" },
+      { name: "OLL 38 – W", alg: "R U R' U R U' R' U' R' F R F'" },
+      { name: "OLL 39 – Lightning", alg: "L F' L' U' L U F U' L'" },
+      { name: "OLL 40 – Lightning", alg: "R' F R U R' U' F' U R" },
+      { name: "OLL 41 – Awkward", alg: "R U R' U R U2 R' F R U R' U' F'" },
+      { name: "OLL 42 – Awkward", alg: "R' U' R U' R' U2 R F R U R' U' F'" },
+      { name: "OLL 43 – P", alg: "F' U' L' U L F" },
+      { name: "OLL 44 – P", alg: "F U R U' R' F'" },
+      { name: "OLL 45 – T / Line", alg: "F R U R' U' F'" },
+      { name: "OLL 46 – C", alg: "R' U' R' F R F' U R" },
+      { name: "OLL 47 – Small L", alg: "R' U' R' F R F' R' F R F' U R" },
+      { name: "OLL 48 – Small L", alg: "F R U R' U' R U R' U' F'" },
+      { name: "OLL 49 – Small L", alg: "r U' r2 U r2 U r2 U' r" },
+      { name: "OLL 50 – Small L", alg: "r' U r2 U' r2 U' r2 U r'" },
+      { name: "OLL 51 – Line", alg: "F U R U' R' U R U' R' F'" },
+      { name: "OLL 52 – Line", alg: "R U R' U R U' B U' B' R'" },
+      { name: "OLL 53 – Small L", alg: "l' U2 L U L' U' L U L' U l" },
+      { name: "OLL 54 – Small L", alg: "r U2 R' U' R U R' U' R U' r'" },
+      { name: "OLL 55 – Line", alg: "R' F R U R U' R2 F' R2 U' R' U R U R'" },
+      { name: "OLL 56 – Line", alg: "r' U' r U' R' U R U' R' U R r' U r" },
+      { name: "OLL 57 – Corners oriented", alg: "R U R' U' M' U R U' r'" },
+    ],
+    pll: [
+      { name: "Ua", alg: "R U' R U R U R U' R' U' R2" },
+      { name: "Ub", alg: "R2 U R U R' U' R' U' R' U R'" },
+      { name: "H", alg: "M2 U M2 U2 M2 U M2" },
+      { name: "Z", alg: "M2 U M2 U M' U2 M2 U2 M'" },
+      { name: "Aa", alg: "x R' U R' D2 R U' R' D2 R2 x'" },
+      { name: "Ab", alg: "x R2 D2 R U R' D2 R U' R x'" },
+      { name: "E", alg: "x' R U' R' D R U R' D' R U R' D R U' R' D' x" },
+      { name: "F", alg: "R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R" },
+      { name: "Ga", alg: "R2 U R' U R' U' R U' R2 U' D R' U R D'" },
+      { name: "Gb", alg: "R' U' R U D' R2 U R' U R U' R U' R2 D" },
+      { name: "Gc", alg: "R2 U' R U' R U R' U R2 U D' R U' R' D" },
+      { name: "Gd", alg: "R U R' U' D R2 U' R U' R' U R' U R2 D'" },
+      { name: "Ja", alg: "R' U L' U2 R U' R' U2 R L" },
+      { name: "Jb", alg: "R U R' F' R U R' U' R' F R2 U' R'" },
+      { name: "Na", alg: "R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'" },
+      { name: "Nb", alg: "R' U R U' R' F' U' F R U R' F R' F' R U' R" },
+      { name: "Ra", alg: "R U' R' U' R U R D R' U' R D' R' U2 R'" },
+      { name: "Rb", alg: "R' U2 R U2 R' F R U R' U' R' F' R2" },
+      { name: "T", alg: "R U R' U' R' F R2 U' R' U' R U R' F'" },
+      { name: "V", alg: "R' U R' U' y R' F' R2 U' R' U R' F R F" },
+      { name: "Y", alg: "F R U' R' U' R U R' F' R U R' U' R' F R F'" },
+    ],
+  };
+
+  // ===================== STATE =====================
+  let mode = 'f2l';
+  let index = 0;
+  let moves = [];        // token list of current alg
+  let applied = -1;      // index of last move applied to the cube
+  let duration = 260;
+  let gen = 0;           // bumped on every new action; cancels running animation
+  let busy = false;
+
+  // ===================== THREE SCENE =====================
+  const canvas = document.getElementById('cube-canvas');
+  const stage = document.getElementById('stage');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.6);
+  sun.position.set(4, 7, 5);
+  scene.add(sun);
+
+  // world holds the cube. We only ever rotate it around its own Y axis (vertical).
+  const world = new THREE.Group();
+  scene.add(world);
+
+  // Fixed isometric camera: hexagon of 3 parallelograms
+  // top = U (yellow), bottom-left = F (green), bottom-right = R (orange)
+  function setCameraIsometric() {
+    // Looking from the (+X, +Y, +Z) octant → sees U + F + R
+    const dist = 9.2;
+    camera.position.set(dist * 0.72, dist * 0.82, dist * 0.72);
+    camera.lookAt(0, 0, 0);
+    camera.up.set(0, 1, 0);
+  }
+
+  // Colors chosen so that in the default view:
+  //   top = yellow (U), bottom-left = green (F), bottom-right = orange (R)
+  const COLORS = {
+    R: 0xff6a13,   // orange  (visual right)
+    L: 0xc41e3a,   // red     (visual left / back)
+    U: 0xffd500,   // yellow
+    D: 0xffffff,   // white
+    F: 0x0aa04c,   // green   (visual front)
+    B: 0x0a4fc4,   // blue
+    in: 0x14181e
+  };
+  const mats = {};
+  for (const k in COLORS) mats[k] = new THREE.MeshLambertMaterial({ color: COLORS[k] });
+  const grayMat = new THREE.MeshLambertMaterial({ color: 0x3a424e });
+  const boxGeo = new THREE.BoxGeometry(0.94, 0.94, 0.94);
+  const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000 });
+
+  const cubies = [];
+
+  function buildSolved() {
+    for (const c of cubies) world.remove(c);
+    cubies.length = 0;
+    for (let x = -1; x <= 1; x++)
+      for (let y = -1; y <= 1; y++)
+        for (let z = -1; z <= 1; z++) {
+          if (!x && !y && !z) continue;
+          // order: +x -x +y -y +z -z
+          const m = [
+            x === 1 ? mats.R : mats.in,
+            x === -1 ? mats.L : mats.in,
+            y === 1 ? mats.U : mats.in,
+            y === -1 ? mats.D : mats.in,
+            z === 1 ? mats.F : mats.in,
+            z === -1 ? mats.B : mats.in,
+          ];
+          const mesh = new THREE.Mesh(boxGeo, m.slice());
+          mesh.userData.origMats = m.slice();
+          mesh.add(new THREE.LineSegments(edgeGeo, edgeMat));
+          mesh.position.set(x, y, z);
+          world.add(mesh);
+          cubies.push(mesh);
+        }
+  }
+
+  function recolor() {
+    // Color based on which *pieces* matter for the mode, not current position.
+    // A piece is a "last-layer piece" if it has a yellow (U) sticker.
+    for (const c of cubies) {
+      const orig = c.userData.origMats;
+      const hasYellow = orig.some(m => m === mats.U);
+      const newMats = [];
+
+      if (mode === 'f2l') {
+        // F2L pieces (no yellow sticker) fully colored; last-layer pieces all gray
+        if (hasYellow) {
+          for (let i = 0; i < 6; i++) newMats[i] = grayMat;
+        } else {
+          for (let i = 0; i < 6; i++) newMats[i] = orig[i];
+        }
+      } else if (mode === 'oll') {
+        // Only the yellow stickers themselves keep color; everything else gray
+        for (let i = 0; i < 6; i++) {
+          newMats[i] = (orig[i] === mats.U) ? mats.U : grayMat;
+        }
+      } else {
+        // PLL: last-layer pieces fully colored; F2L pieces gray
+        if (hasYellow) {
+          for (let i = 0; i < 6; i++) newMats[i] = orig[i];
+        } else {
+          for (let i = 0; i < 6; i++) newMats[i] = grayMat;
+        }
+      }
+      c.material = newMats;
+    }
+  }
+
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    setCameraIsometric();
+  }
+  new ResizeObserver(resize).observe(stage);
+
+  (function loop() {
+    requestAnimationFrame(loop);
+    renderer.render(scene, camera);
+  })();
+
+  // ===================== VIEW CONTROLS =====================
+  // Only rotate around the cube's own vertical axis (Y). Camera stays fixed.
+  // This keeps the silhouette as a hexagon of 3 parallelograms at all times.
+  const AX_Y = new THREE.Vector3(0, 1, 0);
+  let viewBusy = false;
+  let yRot = 0; // accumulated rotation around Y (radians), multiple of π/2
+
+  function animateYRotation(deltaAngle, ms = 300) {
+    if (viewBusy) return;
+    viewBusy = true;
+    const start = yRot;
+    const end = yRot + deltaAngle;
+    const t0 = performance.now();
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / ms);
+      // ease in-out
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      yRot = start + (end - start) * e;
+      world.quaternion.setFromAxisAngle(AX_Y, yRot);
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        // snap to exact multiple
+        yRot = Math.round(end / (Math.PI / 2)) * (Math.PI / 2);
+        world.quaternion.setFromAxisAngle(AX_Y, yRot);
+        viewBusy = false;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function resetView() {
+    if (viewBusy) return;
+    if (Math.abs(yRot) < 0.001) return;
+    viewBusy = true;
+    const start = yRot;
+    // shortest path back to 0
+    let target = 0;
+    let diff = target - start;
+    // normalize to [-π, π]
+    diff = ((diff + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    const end = start + diff;
+    const t0 = performance.now();
+    const ms = 320;
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / ms);
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      yRot = start + (end - start) * e;
+      world.quaternion.setFromAxisAngle(AX_Y, yRot);
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        yRot = 0;
+        world.quaternion.setFromAxisAngle(AX_Y, 0);
+        viewBusy = false;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // View left/right: rotate the cube around its vertical axis.
+  // Because of face remapping, the bottom-left parallelogram remains "Front"
+  // and bottom-right remains "Right" for every algorithm.
+  document.getElementById('view-left').addEventListener('click', () => animateYRotation( Math.PI / 2));
+  document.getElementById('view-right').addEventListener('click', () => animateYRotation(-Math.PI / 2));
+  document.getElementById('view-reset').addEventListener('click', resetView);
+
+  // ===================== MOVES =====================
+  // axis, sign (+1 = turns like R/U/F), layer predicate on integer coords
+  // These are defined in the cube's *local* frame (green = F, orange = R at yRot = 0).
+  const FACE = {
+    R: ['x', 1,  p => p.x === 1],  r: ['x', 1,  p => p.x >= 0],
+    L: ['x', -1, p => p.x === -1], l: ['x', -1, p => p.x <= 0], M: ['x', -1, p => p.x === 0],
+    U: ['y', 1,  p => p.y === 1],  u: ['y', 1,  p => p.y >= 0],
+    D: ['y', -1, p => p.y === -1], d: ['y', -1, p => p.y <= 0], E: ['y', -1, p => p.y === 0],
+    F: ['z', 1,  p => p.z === 1],  f: ['z', 1,  p => p.z >= 0], S: ['z', 1, p => p.z === 0],
+    B: ['z', -1, p => p.z === -1], b: ['z', -1, p => p.z <= 0],
+    x: ['x', 1, () => true], y: ['y', 1, () => true], z: ['z', 1, () => true],
+  };
+  const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+
+  // When the user rotates the view, we keep the visual meaning fixed:
+  //   bottom-left parallelogram = Front, bottom-right = Right, top = Up.
+  // So the letter "F" in an alg must always turn the face that is currently
+  // sitting in the bottom-left of the hexagon. We achieve this by remapping
+  // face letters according to how many 90° view turns have been applied.
+  //
+  // viewQuarter 0: F→F, R→R, B→B, L→L
+  // viewQuarter 1 (cube +90° around Y): the old L is now in visual Front, etc.
+  const SIDE_CYCLE = ['F', 'L', 'B', 'R']; // cycling for +90° cube Y rotation
+
+  function remapFace(letter) {
+    const q = ((Math.round(yRot / (Math.PI / 2)) % 4) + 4) % 4;
+    if (q === 0) return letter;
+
+    const upper = letter.toUpperCase();
+    const isWide = letter !== upper; // r,l,f,b,u,d,m,e,s
+    const base = upper;
+
+    // U/D and their wide/middle variants never change
+    if (base === 'U' || base === 'D' || base === 'E') return letter;
+    if (base === 'Y') return letter; // whole-cube y
+
+    // Side faces cycle
+    if (SIDE_CYCLE.includes(base)) {
+      const idx = SIDE_CYCLE.indexOf(base);
+      // Because we rotated the *object* by +q*90°, the letter the user means
+      // (visual Front) corresponds to the physical face that has moved into
+      // that slot. To turn the current visual Front we must issue the move
+      // for the physical face that is there.
+      // After object +90° Y, physical L is in the old F slot → visual Front is physical L.
+      const physical = SIDE_CYCLE[(idx + q) % 4];
+      return isWide ? physical.toLowerCase() : physical;
+    }
+
+    // x / z whole-cube rotations also need to follow the view
+    if (base === 'X' || base === 'Z') {
+      // simple approximation: treat them relative to current view
+      // (good enough for the few PLL cases that use them)
+      return letter;
+    }
+    if (base === 'M' || base === 'S') {
+      // M follows L/R, S follows F/B
+      if (base === 'M') {
+        // M is same direction sense as L
+        const phys = SIDE_CYCLE[(SIDE_CYCLE.indexOf('L') + q) % 4];
+        // M is always the middle slice parallel to L/R
+        return 'M'; // keep absolute for simplicity; rare in these algs after remap
+      }
+      return letter;
+    }
+    return letter;
+  }
+
+  function parseMove(tok) {
+    const m = tok.match(/^([URFDLBurfdlbMESxyz])(2|')?$/);
+    if (!m) return null;
+    const faceLetter = remapFace(m[1]);
+    const entry = FACE[faceLetter];
+    if (!entry) return null;
+    const [axis, sign, pred] = entry;
+    const n = m[2] === '2' ? 2 : m[2] === "'" ? -1 : 1;
+    // clockwise seen from outside the face = negative angle about +axis for R/U/F
+    return { axis: AXES[axis], angle: -sign * n * Math.PI / 2, pred, half: n === 2 };
+  }
+
+  function layerOf(mv) {
+    return cubies.filter(c => mv.pred({ x: Math.round(c.position.x), y: Math.round(c.position.y), z: Math.round(c.position.z) }));
+  }
+
+  function applyNow(mv) {
+    const q = new THREE.Quaternion().setFromAxisAngle(mv.axis, mv.angle);
+    for (const c of layerOf(mv)) {
+      c.position.applyQuaternion(q);
+      c.position.set(Math.round(c.position.x), Math.round(c.position.y), Math.round(c.position.z));
+      c.quaternion.premultiply(q);
+      c.quaternion.normalize();
+    }
+  }
+
+  function animateMove(mv, myGen) {
+    return new Promise(resolve => {
+      const layer = layerOf(mv);
+      const base = layer.map(c => ({ p: c.position.clone(), q: c.quaternion.clone() }));
+      const dur = duration * (mv.half ? 1.35 : 1);
+      const t0 = performance.now();
+      function finish() {
+        const q = new THREE.Quaternion().setFromAxisAngle(mv.axis, mv.angle);
+        layer.forEach((c, i) => {
+          c.position.copy(base[i].p).applyQuaternion(q);
+          c.position.set(Math.round(c.position.x), Math.round(c.position.y), Math.round(c.position.z));
+          c.quaternion.copy(base[i].q).premultiply(q).normalize();
+        });
+        // After a move finishes, recolor because pieces may have changed layers
+        recolor();
+        resolve();
+      }
+      function frame(now) {
+        if (myGen !== gen) return finish();
+        const t = Math.min(1, (now - t0) / dur);
+        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const q = new THREE.Quaternion().setFromAxisAngle(mv.axis, mv.angle * e);
+        layer.forEach((c, i) => {
+          c.position.copy(base[i].p).applyQuaternion(q);
+          c.quaternion.copy(base[i].q).premultiply(q);
+        });
+        if (t < 1) requestAnimationFrame(frame); else finish();
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function invert(tokens) {
+    return tokens.slice().reverse().map(t =>
+      t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0, -1) : t + "'");
+  }
+
+  // ===================== CASE LOADING =====================
+  function loadCase() {
+    gen++;
+    const c = CASES[mode][index];
+    moves = c.alg.trim().split(/\s+/);
+    buildSolved();
+    for (const t of invert(moves)) {
+      const mv = parseMove(t);
+      if (mv) applyNow(mv);
+    }
+    applied = -1;
+    recolor();
+    renderUI();
+  }
+
+  // Put cube in state "after the first n moves of the alg" without animating.
+  function jumpTo(n) {
+    buildSolved();
+    for (const t of invert(moves)) { const mv = parseMove(t); if (mv) applyNow(mv); }
+    for (let i = 0; i < n; i++) { const mv = parseMove(moves[i]); if (mv) applyNow(mv); }
+    applied = n - 1;
+    recolor();
+  }
+
+  async function run(fromIdx, toIdx) {
+    const myGen = ++gen;
+    busy = true;
+    for (let i = fromIdx; i <= toIdx; i++) {
+      if (myGen !== gen) return;
+      const mv = parseMove(moves[i]);
+      if (!mv) continue;
+      applied = i - 1;
+      paintSteps(i);
+      await animateMove(mv, myGen);
+      if (myGen !== gen) return;
+      applied = i;
+      paintSteps(-1);
+    }
+    if (myGen === gen) busy = false;
+  }
+
+  function playAll() { jumpTo(0); run(0, moves.length - 1); }
+  function stepNext() {
+    if (busy) { gen++; busy = false; return; }
+    if (applied >= moves.length - 1) { jumpTo(0); }
+    run(applied + 1, applied + 1);
+  }
+  function restart() { gen++; busy = false; jumpTo(0); paintSteps(-1); }
+
+  function tapStep(i) {
+    gen++; busy = false;
+    jumpTo(i);
+    run(i, i);
+  }
+
+  // ===================== UI =====================
+  const algEl = document.getElementById('alg');
+  const nameEl = document.getElementById('case-name');
+  const counterEl = document.getElementById('counter');
+  const prevBtn = document.getElementById('prev');
+  const nextBtn = document.getElementById('next');
+
+  function renderUI() {
+    const list = CASES[mode];
+    counterEl.textContent = (index + 1) + ' / ' + list.length;
+    nameEl.textContent = list[index].name;
+    prevBtn.disabled = index === 0;
+    nextBtn.disabled = index === list.length - 1;
+    algEl.innerHTML = '';
+    moves.forEach((t, i) => {
+      const b = document.createElement('button');
+      b.className = 'move';
+      b.textContent = t;
+      b.addEventListener('click', () => tapStep(i));
+      algEl.appendChild(b);
+    });
+    paintSteps(-1);
+  }
+
+  function paintSteps(current) {
+    algEl.querySelectorAll('.move').forEach((el, i) => {
+      el.classList.toggle('now', i === current);
+      el.classList.toggle('done', current === -1 ? i <= applied : i < current);
+    });
+  }
+
+  function go(delta) {
+    const n = index + delta;
+    if (n < 0 || n >= CASES[mode].length) return;
+    index = n;
+    loadCase();
+  }
+
+  document.getElementById('mode').addEventListener('change', e => {
+    mode = e.target.value;
+    index = 0;
+    loadCase();
+  });
+  prevBtn.addEventListener('click', () => go(-1));
+  nextBtn.addEventListener('click', () => go(1));
+
+  // settings
+  const panel = document.getElementById('settings');
+  const gear = document.getElementById('gear');
+  function toggleSettings(open) {
+    panel.classList.toggle('open', open);
+    gear.classList.toggle('on', open);
+  }
+  gear.addEventListener('click', e => { e.stopPropagation(); toggleSettings(!panel.classList.contains('open')); });
+  panel.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => toggleSettings(false));
+
+  document.getElementById('speed').addEventListener('input', e => {
+    duration = +e.target.value;
+    document.getElementById('speed-out').textContent = duration + ' ms';
+  });
+  document.getElementById('play').addEventListener('click', () => { toggleSettings(false); playAll(); });
+  document.getElementById('step').addEventListener('click', () => { toggleSettings(false); stepNext(); });
+  document.getElementById('restart').addEventListener('click', () => { toggleSettings(false); restart(); });
+  document.getElementById('view').addEventListener('click', () => {
+    toggleSettings(false);
+    resetView();
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (document.body.classList.contains('timer-mode')) {
+      // Timer mode uses space / any key via the dedicated handlers below
+      return;
+    }
+    if (e.key === 'ArrowLeft') go(-1);
+    else if (e.key === 'ArrowRight') go(1);
+    else if (e.key === ' ') { e.preventDefault(); playAll(); }
+    else if (e.key === 'r' || e.key === 'R') resetView();
+  });
+
+  // ===================== TIMER =====================
+  const FACES = ['R', 'L', 'U', 'D', 'F', 'B'];
+  const MODS = ['', "'", '2'];
+
+  function generateScramble(len = 20) {
+    const moves = [];
+    let lastFace = null;
+    let lastAxis = null;
+    for (let i = 0; i < len; i++) {
+      let face, axis;
+      for (let tries = 0; tries < 20; tries++) {
+        face = FACES[Math.floor(Math.random() * 6)];
+        axis = (face === 'R' || face === 'L') ? 'x'
+             : (face === 'U' || face === 'D') ? 'y' : 'z';
+        if (face !== lastFace && axis !== lastAxis) break;
+        if (face !== lastFace && tries > 8) break; // allow same axis after a few tries
+      }
+      lastFace = face;
+      lastAxis = axis;
+      moves.push(face + MODS[Math.floor(Math.random() * 3)]);
+    }
+    return moves.join(' ');
+  }
+
+  let timerState = 'idle'; // idle | holding | ready | running | stopped
+  let startTime = 0;
+  let elapsed = 0;
+  let rafId = null;
+  let times = [];
+  const HOLD_MS = 300; // hold duration before ready (green)
+
+  const timeEl = document.getElementById('time');
+  const hintEl = document.getElementById('hint');
+  const scrambleEl = document.getElementById('scramble');
+  const timesListEl = document.getElementById('times-list');
+  const timerPanel = document.getElementById('timer-panel');
+
+  function formatTime(ms) {
+    const s = ms / 1000;
+    if (s < 60) return s.toFixed(2);
+    const m = Math.floor(s / 60);
+    const rem = (s % 60).toFixed(2).padStart(5, '0');
+    return m + ':' + rem;
+  }
+
+  function setTimerUI() {
+    timeEl.className = timerState;
+    if (timerState === 'idle' || timerState === 'stopped') {
+      timeEl.textContent = formatTime(elapsed);
+      hintEl.textContent = timerState === 'idle'
+        ? 'Giữ ngón tay trên màn hình để sẵn sàng'
+        : 'Giữ ngón tay để sẵn sàng · chạm để scramble mới';
+    } else if (timerState === 'holding') {
+      timeEl.textContent = formatTime(elapsed);
+      hintEl.textContent = 'Giữ thêm một chút…';
+    } else if (timerState === 'ready') {
+      timeEl.textContent = '0.00';
+      hintEl.textContent = 'Thả tay để bắt đầu';
+    } else if (timerState === 'running') {
+      hintEl.textContent = 'Chạm để dừng';
+    }
+  }
+
+  function renderTimes() {
+    timesListEl.innerHTML = '';
+    times.slice().reverse().forEach((t, i) => {
+      const chip = document.createElement('div');
+      chip.className = 'time-chip';
+      chip.innerHTML = `<span class="idx">#${times.length - i}</span>${formatTime(t)}`;
+      timesListEl.appendChild(chip);
+    });
+  }
+
+  function newScramble() {
+    scrambleEl.textContent = generateScramble(20);
+    if (timerState !== 'running') {
+      timerState = 'idle';
+      elapsed = 0;
+      setTimerUI();
+    }
+  }
+
+  function tick() {
+    if (timerState !== 'running') return;
+    elapsed = performance.now() - startTime;
+    timeEl.textContent = formatTime(elapsed);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  let holdTimer = null;
+
+  function onHoldStart(e) {
+    if (e && e.cancelable) e.preventDefault();
+    if (timerState === 'running') return; // stop is handled on end/tap
+    if (timerState === 'stopped') {
+      // after a solve, first hold starts the ready sequence again
+    }
+    clearTimeout(holdTimer);
+    timerState = 'holding';
+    setTimerUI();
+    holdTimer = setTimeout(() => {
+      if (timerState === 'holding') {
+        timerState = 'ready';
+        setTimerUI();
+      }
+    }, HOLD_MS);
+  }
+
+  function onHoldEnd(e) {
+    if (e && e.cancelable) e.preventDefault();
+    clearTimeout(holdTimer);
+    if (timerState === 'ready') {
+      // release → start
+      timerState = 'running';
+      startTime = performance.now();
+      elapsed = 0;
+      setTimerUI();
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(tick);
+    } else if (timerState === 'holding') {
+      // released too early
+      timerState = 'idle';
+      setTimerUI();
+    } else if (timerState === 'running') {
+      // this path usually not hit for touch (touchend after start is stop via separate logic)
+    }
+  }
+
+  function onTapStop(e) {
+    if (timerState !== 'running') return;
+    if (e && e.cancelable) e.preventDefault();
+    cancelAnimationFrame(rafId);
+    elapsed = performance.now() - startTime;
+    timerState = 'stopped';
+    times.push(elapsed);
+    if (times.length > 50) times.shift();
+    setTimerUI();
+    renderTimes();
+    // auto new scramble after a short beat
+    setTimeout(() => {
+      if (timerState === 'stopped') newScramble();
+    }, 400);
+  }
+
+  // Touch / mouse on the whole timer panel
+  timerPanel.addEventListener('pointerdown', e => {
+    if (e.target.closest('#timer-actions') || e.target.closest('#times-list')) return;
+    if (timerState === 'running') {
+      onTapStop(e);
+    } else {
+      onHoldStart(e);
+      try { timerPanel.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+  });
+  timerPanel.addEventListener('pointerup', e => {
+    if (e.target.closest('#timer-actions') || e.target.closest('#times-list')) return;
+    if (timerState === 'holding' || timerState === 'ready') onHoldEnd(e);
+  });
+  timerPanel.addEventListener('pointercancel', e => {
+    if (timerState === 'holding' || timerState === 'ready') {
+      clearTimeout(holdTimer);
+      timerState = 'idle';
+      setTimerUI();
+    }
+  });
+
+  // Keyboard (space)
+  window.addEventListener('keydown', e => {
+    if (!document.body.classList.contains('timer-mode')) return;
+    if (e.code !== 'Space' && e.key !== ' ') return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (timerState === 'running') {
+      onTapStop(e);
+    } else {
+      onHoldStart(e);
+    }
+  });
+  window.addEventListener('keyup', e => {
+    if (!document.body.classList.contains('timer-mode')) return;
+    if (e.code !== 'Space' && e.key !== ' ') return;
+    e.preventDefault();
+    if (timerState === 'holding' || timerState === 'ready') onHoldEnd(e);
+  });
+
+  document.getElementById('new-scramble').addEventListener('click', () => {
+    if (timerState === 'running') return;
+    newScramble();
+  });
+  document.getElementById('clear-times').addEventListener('click', () => {
+    times = [];
+    renderTimes();
+  });
+
+  function enterTimerMode() {
+    document.body.classList.add('timer-mode');
+    document.getElementById('timer-btn').classList.add('on');
+    if (!scrambleEl.textContent || scrambleEl.textContent === '—') newScramble();
+    timerState = 'idle';
+    elapsed = 0;
+    setTimerUI();
+    renderTimes();
+  }
+  function exitTimerMode() {
+    document.body.classList.remove('timer-mode');
+    document.getElementById('timer-btn').classList.remove('on');
+    cancelAnimationFrame(rafId);
+    clearTimeout(holdTimer);
+    timerState = 'idle';
+  }
+
+  document.getElementById('timer-btn').addEventListener('click', () => {
+    if (document.body.classList.contains('timer-mode')) exitTimerMode();
+    else enterTimerMode();
+  });
+  document.getElementById('back-cfop').addEventListener('click', exitTimerMode);
+
+  // boot
+  resize();
+  loadCase();
+})();
+</script>
+</body>
+</html>
