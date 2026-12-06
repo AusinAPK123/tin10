@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bài thực hành GIMP</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      min-height: 100vh;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 15px;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin-bottom: 8px;
+      text-align: center;
+    }
+    .subtitle {
+      color: #aaa;
+      margin-bottom: 25px;
+      font-size: 0.95rem;
+    }
+    #login-box {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 14px;
+      padding: 28px 32px;
+      text-align: center;
+      max-width: 360px;
+      width: 100%;
+      backdrop-filter: blur(8px);
+    }
+    #login-box input {
+      width: 100%;
+      padding: 12px 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      margin-bottom: 14px;
+      background: rgba(0,0,0,0.3);
+      color: #fff;
+      outline: none;
+      text-align: center;
+    }
+    #login-box input:focus {
+      box-shadow: 0 0 0 2px #4fc3f7;
+    }
+    #login-box button {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #4fc3f7;
+      color: #111;
+      font-weight: 600;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #login-box button:hover { background: #29b6f6; }
+    #login-box button:disabled {
+      background: #555;
+      cursor: not-allowed;
+    }
+    #status {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      min-height: 20px;
+    }
+    #status.error { color: #ff6b6b; }
+    #status.ok { color: #69f0ae; }
+
+    #gallery {
+      display: none;
+      width: 100%;
+      max-width: 960px;
+      margin-top: 10px;
+    }
+    .section-title {
+      font-size: 1.2rem;
+      margin: 28px 0 14px;
+      padding-left: 4px;
+      border-left: 4px solid #4fc3f7;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: transform 0.15s;
+    }
+    .card:hover { transform: translateY(-3px); }
+    .card img {
+      width: 100%;
+      height: 150px;
+      object-fit: cover;
+      background: #222;
+      display: block;
+    }
+    .card .info {
+      padding: 12px 14px;
+    }
+    .card .name {
+      font-size: 0.9rem;
+      margin-bottom: 8px;
+      word-break: break-all;
+    }
+    .card .btns {
+      display: flex;
+      gap: 8px;
+    }
+    .card button, .card a.btn {
+      flex: 1;
+      padding: 7px 0;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      text-align: center;
+      text-decoration: none;
+      color: #111;
+      font-weight: 500;
+    }
+    .btn-dl { background: #69f0ae; }
+    .btn-dl:hover { background: #00e676; }
+    .btn-psd { background: #ffd54f; }
+    .btn-psd:hover { background: #ffca28; }
+
+    #logout {
+      display: none;
+      margin-top: 30px;
+      padding: 8px 20px;
+      background: transparent;
+      border: 1px solid #666;
+      color: #ccc;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    #logout:hover { border-color: #aaa; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>Bài thực hành GIMP</h1>
+  <p class="subtitle">Nhập mật khẩu để xem và tải file</p>
+
+  <div id="login-box">
+    <input type="password" id="password" placeholder="Nhập mật khẩu..." autocomplete="off">
+    <button id="btn-unlock">Mở khóa</button>
+    <div id="status"></div>
+  </div>
+
+  <div id="gallery"></div>
+  <button id="logout">Đăng xuất</button>
+
+<script>
+// ================== CẤU HÌNH ==================
+// Chỉ cần sửa danh sách file ở đây
+const FILES = [
+  // Bài 26
+  { sec: "Bài 26", name: "NV1 - Bình minh (gốc)",       enc: "files/NV1_Anh_goc_Binh_minh_png.enc",   type: "image" },
+  { sec: "Bài 26", name: "NV1 - Bình minh (PSD)",       enc: "files/Nhiem_vu_1_Binh_minh_psd.enc",    type: "psd" },
+  { sec: "Bài 26", name: "NV2 - Vườn hoa (gốc)",        enc: "files/NV2_Anh_goc_Vuon_hoa_png.enc",    type: "image" },
+  { sec: "Bài 26", name: "NV2 - Vườn hoa (PSD)",        enc: "files/Nhiem_vu_2_Vuon_hoa_psd.enc",     type: "psd" },
+
+  // Bài 27
+  { sec: "Bài 27", name: "NV1 - Xóa dây điện (gốc)",    enc: "files/NV1_Bai27_Anh_goc_png.enc",       type: "image" },
+  { sec: "Bài 27", name: "NV1 - Xóa dây điện (đã sửa)", enc: "files/NV1_Bai27_Da_sua_png.enc",        type: "image" },
+  { sec: "Bài 27", name: "NV1 - Xóa dây điện (PSD)",    enc: "files/Nhiem_vu_1_Xoa_day_dien_psd.enc", type: "psd" },
+  { sec: "Bài 27", name: "NV2 - Thay trời (gốc)",       enc: "files/NV2_Bai27_Anh_goc_png.enc",       type: "image" },
+  { sec: "Bài 27", name: "NV2 - Thay trời (đã sửa)",    enc: "files/NV2_Bai27_Da_sua_png.enc",        type: "image" },
+];
+
+const ITERATIONS = 100000;
+const SALT_LEN = 16;
+const IV_LEN = 12;
+const TAG_LEN = 16;
+
+// ================== CRYPTO ==================
+async function deriveKey(password, salt) {
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey(
+    "raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+}
+
+async function decryptFile(encPath, password) {
+  const res = await fetch(encPath);
+  if (!res.ok) throw new Error("Không tải được file: " + encPath);
+  const buf = await res.arrayBuffer();
+  const data = new Uint8Array(buf);
+
+  if (data.length < SALT_LEN + IV_LEN + TAG_LEN + 1) {
+    throw new Error("File .enc không hợp lệ");
+  }
+
+  const salt = data.slice(0, SALT_LEN);
+  const iv   = data.slice(SALT_LEN, SALT_LEN + IV_LEN);
+  const tag  = data.slice(data.length - TAG_LEN);
+  const ciphertext = data.slice(SALT_LEN + IV_LEN, data.length - TAG_LEN);
+
+  // Web Crypto cần ciphertext + tag ghép lại
+  const ctWithTag = new Uint8Array(ciphertext.length + TAG_LEN);
+  ctWithTag.set(ciphertext);
+  ctWithTag.set(tag, ciphertext.length);
+
+  const key = await deriveKey(password, salt);
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv },
+    key,
+    ctWithTag
+  );
+  return plain;
+}
+
+// ================== UI ==================
+const loginBox = document.getElementById("login-box");
+const gallery  = document.getElementById("gallery");
+const statusEl = document.getElementById("status");
+const btnUnlock = document.getElementById("btn-unlock");
+const logoutBtn = document.getElementById("logout");
+const pwdInput  = document.getElementById("password");
+
+let currentPassword = "";
+
+function setStatus(msg, type = "") {
+  statusEl.textContent = msg;
+  statusEl.className = type;
+}
+
+btnUnlock.addEventListener("click", unlock);
+pwdInput.addEventListener("keydown", e => { if (e.key === "Enter") unlock(); });
+
+async function unlock() {
+  const password = pwdInput.value;
+  if (!password) {
+    setStatus("Vui lòng nhập mật khẩu", "error");
+    return;
+  }
+
+  btnUnlock.disabled = true;
+  setStatus("Đang giải mã...", "");
+
+  try {
+    // Thử giải mã file đầu tiên để kiểm tra pass
+    await decryptFile(FILES[0].enc, password);
+    currentPassword = password;
+    setStatus("Mật khẩu đúng!", "ok");
+    await showGallery();
+  } catch (err) {
+    console.error(err);
+    if (err.message && err.message.startsWith("Không tải được")) {
+      setStatus(err.message + " (kiểm tra tên file / thư mục files/)", "error");
+    } else {
+      setStatus("Sai mật khẩu hoặc file lỗi", "error");
+    }
+    btnUnlock.disabled = false;
+  }
+}
+
+async function showGallery() {
+  loginBox.style.display = "none";
+  gallery.style.display = "block";
+  logoutBtn.style.display = "block";
+  gallery.innerHTML = "<p style='text-align:center;color:#aaa'>Đang tải file...</p>";
+
+  const sections = {};
+  for (const f of FILES) (sections[f.sec] = sections[f.sec] || []).push(f);
+
+  let html = "";
+  for (const [title, list] of Object.entries(sections)) {
+    html += `<div class="section-title">${title}</div><div class="grid">`;
+    for (const f of list) {
+      html += `
+        <div class="card" id="card-${btoa(f.enc).replace(/=/g,'')}">
+          <div class="info">
+            <div class="name">${f.name}</div>
+            <div class="btns">
+              <button class="btn-dl" data-enc="${f.enc}" data-name="${f.name}">Tải về</button>
+            </div>
+          </div>
+        </div>`;
+    }
+    html += `</div>`;
+  }
+  gallery.innerHTML = html;
+
+  // Gắn sự kiện tải
+  document.querySelectorAll(".btn-dl").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const enc = btn.dataset.enc;
+      const name = btn.dataset.name;
+      btn.textContent = "Đang giải mã...";
+      btn.disabled = true;
+      try {
+        const plain = await decryptFile(enc, currentPassword);
+        const blob = new Blob([plain]);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        // Đặt tên file tải về (bỏ .enc)
+        a.download = enc.split("/").pop().replace(/_(png|psd)\.enc$/, ".$1").replace(/\.enc$/, "");
+        a.click();
+        URL.revokeObjectURL(url);
+        btn.textContent = "Đã tải";
+      } catch (e) {
+        btn.textContent = "Lỗi";
+        console.error(e);
+      }
+      setTimeout(() => {
+        btn.textContent = "Tải về";
+        btn.disabled = false;
+      }, 1500);
+    });
+  });
+
+  // Thử hiện preview cho file ảnh
+  for (const f of FILES.filter(x => x.type === "image")) {
+    try {
+      const plain = await decryptFile(f.enc, currentPassword);
+      const blob = new Blob([plain], { type: "image/png" });
+      const url = URL.createObjectURL(blob);
+      const cardId = "card-" + btoa(f.enc).replace(/=/g, "");
+      const card = document.getElementById(cardId);
+      if (card) {
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = f.name;
+        card.insertBefore(img, card.firstChild);
+      }
+    } catch (e) {
+      // bỏ qua nếu không phải ảnh hoặc lỗi
+    }
+  }
+}
+
+logoutBtn.addEventListener("click", () => {
+  currentPassword = "";
+  gallery.style.display = "none";
+  logoutBtn.style.display = "none";
+  loginBox.style.display = "block";
+  pwdInput.value = "";
+  setStatus("");
+  btnUnlock.disabled = false;
+});
+</script>
+</body>
+</html>
