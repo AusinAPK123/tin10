@@ -202,13 +202,52 @@ async function deriveKey(password, salt) {
 }
 
 async function decryptFile(encPath, password) {
-  const res = await fetch(encPath);
-  if (!res.ok) throw new Error("Không tải được file: " + encPath);
+  // Thử nhiều biến thể tên file (vì encrypt.cpp tạo ra tên kiểu xxx.png.enc)
+  const candidates = [
+    encPath,                                              // files/xxx_png.enc
+    encPath.replace(/_(png|psd)\.enc$/, ".$1.enc"),       // files/xxx.png.enc
+    encPath.replace(/^files\//, ""),                      // xxx_png.enc (nếu để cùng thư mục)
+    encPath.replace(/^files\//, "").replace(/_(png|psd)\.enc$/, ".$1.enc") // xxx.png.enc
+  ];
+  // bỏ trùng
+  const unique = [...new Set(candidates)];
+
+  console.log("[decrypt] Đang thử các đường dẫn:", unique);
+
+  let res = null;
+  let usedPath = null;
+  const errors = [];
+
+  for (const p of unique) {
+    try {
+      const r = await fetch(p);
+      console.log(`[decrypt] fetch("${p}") → status ${r.status} ${r.statusText}`);
+      if (r.ok) {
+        res = r;
+        usedPath = p;
+        break;
+      } else {
+        errors.push(`${p} → HTTP ${r.status}`);
+      }
+    } catch (e) {
+      console.warn(`[decrypt] fetch("${p}") lỗi mạng:`, e.message);
+      errors.push(`${p} → ${e.message}`);
+    }
+  }
+
+  if (!res) {
+    const msg = "Không tải được file. Đã thử:\n" + errors.join("\n");
+    console.error("[decrypt]", msg);
+    throw new Error(msg);
+  }
+
+  console.log(`[decrypt] Dùng file: ${usedPath}`);
   const buf = await res.arrayBuffer();
   const data = new Uint8Array(buf);
+  console.log(`[decrypt] Kích thước file: ${data.length} bytes`);
 
   if (data.length < SALT_LEN + IV_LEN + TAG_LEN + 1) {
-    throw new Error("File .enc không hợp lệ");
+    throw new Error(`File .enc quá ngắn (${data.length} bytes) – không hợp lệ`);
   }
 
   const salt = data.slice(0, SALT_LEN);
@@ -216,18 +255,26 @@ async function decryptFile(encPath, password) {
   const tag  = data.slice(data.length - TAG_LEN);
   const ciphertext = data.slice(SALT_LEN + IV_LEN, data.length - TAG_LEN);
 
+  console.log(`[decrypt] salt=${SALT_LEN}B, iv=${IV_LEN}B, ciphertext=${ciphertext.length}B, tag=${TAG_LEN}B`);
+
   // Web Crypto cần ciphertext + tag ghép lại
   const ctWithTag = new Uint8Array(ciphertext.length + TAG_LEN);
   ctWithTag.set(ciphertext);
   ctWithTag.set(tag, ciphertext.length);
 
-  const key = await deriveKey(password, salt);
-  const plain = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv },
-    key,
-    ctWithTag
-  );
-  return plain;
+  try {
+    const key = await deriveKey(password, salt);
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv },
+      key,
+      ctWithTag
+    );
+    console.log(`[decrypt] Giải mã thành công → ${plain.byteLength} bytes`);
+    return plain;
+  } catch (e) {
+    console.error("[decrypt] Lỗi AES-GCM (thường là SAI MẬT KHẨU):", e.name, e.message);
+    throw new Error("Sai mật khẩu hoặc file bị hỏng (AES-GCM decrypt failed)");
+  }
 }
 
 // ================== UI ==================
@@ -256,20 +303,28 @@ async function unlock() {
   }
 
   btnUnlock.disabled = true;
-  setStatus("Đang giải mã...", "");
+  setStatus("Đang kiểm tra mật khẩu & file...", "");
+  console.log("========== BẮT ĐẦU UNLOCK ==========");
+  console.log("Password length:", password.length);
+  console.log("File đầu tiên dùng để test:", FILES[0].enc);
 
   try {
     // Thử giải mã file đầu tiên để kiểm tra pass
     await decryptFile(FILES[0].enc, password);
     currentPassword = password;
     setStatus("Mật khẩu đúng!", "ok");
+    console.log("========== PASSWORD OK ==========");
     await showGallery();
   } catch (err) {
+    console.error("========== LỖI UNLOCK ==========");
     console.error(err);
-    if (err.message && err.message.startsWith("Không tải được")) {
-      setStatus(err.message + " (kiểm tra tên file / thư mục files/)", "error");
+    // Hiện thông báo ngắn gọn trên UI, chi tiết nằm trong Console
+    if (err.message && err.message.includes("Không tải được")) {
+      setStatus("Không tìm thấy file .enc (xem Console F12 để biết đường dẫn nào 404)", "error");
+    } else if (err.message && err.message.includes("Sai mật khẩu")) {
+      setStatus("Sai mật khẩu hoặc file bị hỏng", "error");
     } else {
-      setStatus("Sai mật khẩu hoặc file lỗi", "error");
+      setStatus("Lỗi: " + (err.message || err), "error");
     }
     btnUnlock.disabled = false;
   }
@@ -322,7 +377,8 @@ async function showGallery() {
         btn.textContent = "Đã tải";
       } catch (e) {
         btn.textContent = "Lỗi";
-        console.error(e);
+        console.error("[download]", enc, e);
+        alert("Lỗi tải file:\n" + (e.message || e));
       }
       setTimeout(() => {
         btn.textContent = "Tải về";
